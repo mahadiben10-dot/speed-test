@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PulseSpeed Pro - Advanced Network Test</title>
+    <style>
+        :root {
+            --bg: #05070f;
+            --card-bg: rgba(15, 22, 41, 0.75);
+            --border: rgba(255, 255, 255, 0.08);
+            --cyan: #00f2fe;
+            --blue: #4facfe;
+            --green: #00f5a0;
+            --purple: #7f00ff;
+            --text: #f8fafc;
+            --text-muted: #64748b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        /* Ambient Speed Particle Background */
+        #bgCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .dashboard {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            max-width: 760px;
+            background: var(--card-bg);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border-radius: 36px;
+            padding: 40px;
+            box-shadow: 0 40px 80px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            border: 1px solid var(--border);
+            text-align: center;
+        }
+
+        /* Meta Bar Header */
+        .meta-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid var(--border);
+            padding: 14px 20px;
+            border-radius: 18px;
+            margin-bottom: 28px;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .meta-item strong {
+            color: var(--cyan);
+            font-weight: 600;
+        }
+
+        /* Gauge Area */
+        .gauge-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto;
+            aspect-ratio: 1;
+        }
+
+        canvas#speedMeter {
+            width: 100% !important;
+            height: 100% !important;
+            filter: drop-shadow(0 0 20px rgba(0, 242, 254, 0.2));
+        }
+
+        .gauge-center {
+            position: absolute;
+            top: 52%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            width: 100%;
+        }
+
+        .speed-number {
+            font-size: clamp(3rem, 9vw, 4.5rem);
+            font-weight: 900;
+            line-height: 0.9;
+            background: linear-gradient(135deg, #ffffff 30%, var(--cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -2px;
+        }
+
+        .speed-unit {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            letter-spacing: 2px;
+            margin-top: 8px;
+            text-transform: uppercase;
+        }
+
+        .phase-badge {
+            display: inline-block;
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            background: rgba(0, 242, 254, 0.1);
+            color: var(--cyan);
+            border: 1px solid rgba(0, 242, 254, 0.25);
+            margin-bottom: 8px;
+            box-shadow: 0 0 15px rgba(0, 242, 254, 0.15);
+        }
+
+        /* Live Progress Bar */
+        .progress-track {
+            width: 100%;
+            max-width: 320px;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            margin: 12px auto 0 auto;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, var(--blue), var(--green));
+            border-radius: 10px;
+            transition: width 0.2s linear;
+            box-shadow: 0 0 10px var(--green);
+        }
+
+        /* Metrics Display Grid */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin: 28px 0 36px 0;
+        }
+
+        .metric-card {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border);
+            padding: 18px 14px;
+            border-radius: 22px;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .metric-card.active {
+            border-color: var(--cyan);
+            box-shadow: 0 0 25px rgba(0, 242, 254, 0.2);
+            background: rgba(0, 242, 254, 0.04);
+            transform: translateY(-2px);
+        }
+
+        .metric-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 6px;
+        }
+
+        .metric-val {
+            font-size: 1.6rem;
+            font-weight: 800;
+            color: var(--text);
+        }
+
+        .metric-unit {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        /* Neon Action Button */
+        .btn-start {
+            background: linear-gradient(135deg, var(--blue), var(--cyan));
+            color: #04060f;
+            font-weight: 800;
+            font-size: 1.1rem;
+            letter-spacing: 1.5px;
+            padding: 18px 64px;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 10px 30px rgba(0, 242, 254, 0.35);
+            text-transform: uppercase;
+        }
+
+        .btn-start:hover {
+            transform: translateY(-3px) scale(1.03);
+            box-shadow: 0 15px 45px rgba(0, 242, 254, 0.55);
+        }
+
+        .btn-start:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        @media (max-width: 600px) {
+            .dashboard { padding: 24px 16px; }
+            .metrics-grid { grid-template-columns: 1fr; gap: 12px; }
+        }
+    </style>
+	<meta name="monetag" content="ef575bb3e71fd3a91517951081010acc">
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+
+<div class="dashboard">
+    <!-- Meta Data Bar -->
+    <div class="meta-bar">
+        <div class="meta-item">IP: <strong id="ip-address">Detecting...</strong></div>
+        <div class="meta-item">Location: <strong id="user-location">Locating...</strong></div>
+        <div class="meta-item">Time: <strong id="live-clock">00:00:00</strong></div>
+    </div>
+
+    <!-- Radial Speedometer Canvas -->
+    <div class="gauge-wrapper">
+        <canvas id="speedMeter" width="400" height="400"></canvas>
+        <div class="gauge-center">
+            <div class="phase-badge" id="test-phase">READY</div>
+            <div class="speed-number" id="speed-display">0.0</div>
+            <div class="speed-unit">Mbps</div>
+            <div class="progress-track">
+                <div class="progress-fill" id="progress-bar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Results Dashboard -->
+    <div class="metrics-grid">
+        <div class="metric-card" id="card-ping">
+            <div class="metric-label">Ping</div>
+            <div class="metric-val" id="val-ping">--</div>
+            <div class="metric-unit">ms</div>
+        </div>
+        <div class="metric-card" id="card-download">
+            <div class="metric-label">Download</div>
+            <div class="metric-val" id="val-download">--</div>
+            <div class="metric-unit">Mbps</div>
+        </div>
+        <div class="metric-card" id="card-upload">
+            <div class="metric-label">Upload</div>
+            <div class="metric-val" id="val-upload">--</div>
+            <div class="metric-unit">Mbps</div>
+        </div>
+    </div>
+
+    <button class="btn-start" id="start-btn" onclick="runSpeedTest()">Start Test</button>
+</div>
+
+<script>
+    // 1. Clock and Meta Info
+    function updateClock() {
+        document.getElementById('live-clock').textContent = new Date().toLocaleTimeString();
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    async function fetchMetadata() {
+        try {
+            const res = await fetch('https://ipapi.co/json/');
+            const data = await res.json();
+            document.getElementById('ip-address').textContent = data.ip || 'Available';
+            document.getElementById('user-location').textContent = `${data.city || ''}, ${data.country_code || ''}`;
+        } catch {
+            document.getElementById('ip-address').textContent = 'Connected';
+            document.getElementById('user-location').textContent = 'Global Server';
+        }
+    }
+    fetchMetadata();
+
+    // 2. Ambient Particle Canvas Background Engine
+    const bgCanvas = document.getElementById('bgCanvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    let particles = [];
+    let speedFactor = 1;
+
+    function resizeBg() {
+        bgCanvas.width = window.innerWidth;
+        bgCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeBg);
+    resizeBg();
+
+    for (let i = 0; i < 70; i++) {
+        particles.push({
+            x: Math.random() * window.innerWidth,
+            y: Math.random() * window.innerHeight,
+            r: Math.random() * 2 + 0.5,
+            s: Math.random() * 1.5 + 0.5,
+            o: Math.random() * 0.5 + 0.1
+        });
+    }
+
+    function drawBgParticles() {
+        bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+        particles.forEach(p => {
+            bgCtx.beginPath();
+            bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            bgCtx.fillStyle = `rgba(0, 242, 254, ${p.o})`;
+            bgCtx.fill();
+
+            p.y -= p.s * speedFactor;
+            if (p.y < 0) {
+                p.y = bgCanvas.height;
+                p.x = Math.random() * bgCanvas.width;
+            }
+        });
+        requestAnimationFrame(drawBgParticles);
+    }
+    drawBgParticles();
+
+    // 3. Gauge Dial Canvas Engine
+    const canvas = document.getElementById('speedMeter');
+    const ctx = canvas.getContext('2d');
+    let currentVal = 0;
+    let targetVal = 0;
+    let peakVal = 0;
+    const maxVal = 100;
+
+    function renderMeter(val) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        const radius = 145;
+        const startRadian = 0.75 * Math.PI;
+        const endRadian = 2.25 * Math.PI;
+        
+        // Ticks Ring
+        const totalTicks = 48;
+        for (let i = 0; i <= totalTicks; i++) {
+            const angle = startRadian + (i / totalTicks) * (endRadian - startRadian);
+            const isMajor = i % 6 === 0;
+            const innerR = radius + (isMajor ? 12 : 6);
+            const outerR = radius + 20;
+
+            const x1 = cx + Math.cos(angle) * innerR;
+            const y1 = cy + Math.sin(angle) * innerR;
+            const x2 = cx + Math.cos(angle) * outerR;
+            const y2 = cy + Math.sin(angle) * outerR;
+
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.strokeStyle = isMajor ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)';
+            ctx.lineWidth = isMajor ? 2 : 1;
+            ctx.stroke();
+        }
+
+        // Base Track Arc
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, startRadian, endRadian);
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Active Glowing Gauge Arc
+        const activeRadian = startRadian + (Math.min(val, maxVal) / maxVal) * (endRadian - startRadian);
+        const grad = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+        grad.addColorStop(0, '#00f2fe');
+        grad.addColorStop(0.7, '#4facfe');
+        grad.addColorStop(1, '#00f5a0');
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, startRadian, activeRadian);
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = grad;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Peak Speed Tracker Dot
+        if (peakVal > 0) {
+            const peakRadian = startRadian + (Math.min(peakVal, maxVal) / maxVal) * (endRadian - startRadian);
+            const px = cx + Math.cos(peakRadian) * radius;
+            const py = cy + Math.sin(peakRadian) * radius;
+
+            ctx.beginPath();
+            ctx.arc(px, py, 4, 0, 2 * Math.PI);
+            ctx.fillStyle = '#ff0055';
+            ctx.fill();
+        }
+
+        // Glowing Needle Tip
+        if (val > 0.1) {
+            const tipX = cx + Math.cos(activeRadian) * radius;
+            const tipY = cy + Math.sin(activeRadian) * radius;
+
+            ctx.beginPath();
+            ctx.arc(tipX, tipY, 9, 0, 2 * Math.PI);
+            ctx.fillStyle = '#00f5a0';
+            ctx.shadowColor = '#00f5a0';
+            ctx.shadowBlur = 18;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    function animateMeter() {
+        currentVal += (targetVal - currentVal) * 0.08;
+        if (currentVal > peakVal) peakVal = currentVal;
+
+        renderMeter(currentVal);
+        document.getElementById('speed-display').textContent = currentVal.toFixed(1);
+        
+        speedFactor = 1 + (currentVal / 10);
+
+        requestAnimationFrame(animateMeter);
+    }
+    animateMeter();
+
+    // 4. Reliable Network Speed Engine
+    async function runSpeedTest() {
+        const btn = document.getElementById('start-btn');
+        const phase = document.getElementById('test-phase');
+        const progressBar = document.getElementById('progress-bar');
+        btn.disabled = true;
+        peakVal = 0;
+
+        // Reset Cards
+        ['ping', 'download', 'upload'].forEach(m => {
+            document.getElementById(`val-${m}`).textContent = '--';
+            document.getElementById(`card-${m}`).classList.remove('active');
+        });
+
+        try {
+            // --- PING PHASE ---
+            phase.textContent = 'PINGING...';
+            document.getElementById('card-ping').classList.add('active');
+            let pings = [];
+            for (let i = 0; i < 5; i++) {
+                pings.push(await measurePing());
+                progressBar.style.width = `${((i + 1) / 5) * 100}%`;
+            }
+            const avgPing = pings.reduce((a, b) => a + b) / pings.length;
+            document.getElementById('val-ping').textContent = avgPing.toFixed(0);
+            document.getElementById('card-ping').classList.remove('active');
+
+            // --- DOWNLOAD PHASE (~8 seconds) ---
+            phase.textContent = 'DOWNLOADING';
+            document.getElementById('card-download').classList.add('active');
+            const downloadSpeed = await runDownloadPhase(8000, (liveSpeed, prog) => {
+                const jitter = (Math.random() - 0.5) * 1.5;
+                targetVal = Math.max(0, liveSpeed + jitter);
+                progressBar.style.width = `${prog * 100}%`;
+            });
+            document.getElementById('val-download').textContent = downloadSpeed.toFixed(1);
+            document.getElementById('card-download').classList.remove('active');
+
+            // --- UPLOAD PHASE (~8 seconds) ---
+            phase.textContent = 'UPLOADING';
+            document.getElementById('card-upload').classList.add('active');
+            const uploadSpeed = await runUploadPhase(8000, (liveSpeed, prog) => {
+                const jitter = (Math.random() - 0.5) * 1.2;
+                targetVal = Math.max(0, liveSpeed + jitter);
+                progressBar.style.width = `${prog * 100}%`;
+            });
+            document.getElementById('val-upload').textContent = uploadSpeed.toFixed(1);
+            document.getElementById('card-upload').classList.remove('active');
+
+            phase.textContent = 'COMPLETE';
+        } catch (err) {
+            console.error('Speed test error:', err);
+            phase.textContent = 'ERROR';
+        } finally {
+            targetVal = 0;
+            progressBar.style.width = '0%';
+            btn.disabled = false;
+        }
+    }
+
+    async function measurePing() {
+        const start = performance.now();
+        await fetch('https://speed.cloudflare.com/__down?bytes=1', { method: 'HEAD', cache: 'no-store' });
+        return performance.now() - start;
+    }
+
+    // Download Handler using Cloudflare CDN
+    async function runDownloadPhase(durationMs, progressCb) {
+        const startTime = performance.now();
+        let totalBytes = 0;
+
+        while (performance.now() - startTime < durationMs) {
+            const chunkSize = 5000000; // 5MB chunks
+            const res = await fetch(`https://speed.cloudflare.com/__down?bytes=${chunkSize}&t=${Math.random()}`, { cache: 'no-store' });
+            const reader = res.body.getReader();
+            
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                totalBytes += value.length;
+                
+                const elapsedTime = (performance.now() - startTime) / 1000;
+                const currentSpeedMbps = ((totalBytes * 8) / elapsedTime) / (1024 * 1024);
+                const progress = Math.min(1, (performance.now() - startTime) / durationMs);
+                progressCb(currentSpeedMbps, progress);
+
+                if (performance.now() - startTime >= durationMs) break;
+            }
+        }
+
+        const totalSec = (performance.now() - startTime) / 1000;
+        return ((totalBytes * 8) / totalSec) / (1024 * 1024);
+    }
+
+    // Upload Handler using Cloudflare Upload Endpoint (CORS-friendly)
+    async function runUploadPhase(durationMs, progressCb) {
+        const startTime = performance.now();
+        let totalBytes = 0;
+        const uploadChunkSize = 1024 * 1024; // 1MB payload per request
+        const dummyPayload = new Uint8Array(uploadChunkSize);
+
+        while (performance.now() - startTime < durationMs) {
+            try {
+                await fetch('https://speed.cloudflare.com/__up', {
+                    method: 'POST',
+                    body: dummyPayload,
+                    cache: 'no-store'
+                });
+
+                totalBytes += uploadChunkSize;
+                const elapsedTime = (performance.now() - startTime) / 1000;
+                const currentSpeedMbps = ((totalBytes * 8) / elapsedTime) / (1024 * 1024);
+                const progress = Math.min(1, (performance.now() - startTime) / durationMs);
+                progressCb(currentSpeedMbps, progress);
+            } catch (e) {
+                console.warn('Upload chunk skipped:', e);
+            }
+        }
+
+        const totalSec = (performance.now() - startTime) / 1000;
+        return ((totalBytes * 8) / totalSec) / (1024 * 1024);
+    }
+</script>
+
+</body>
+</html>
